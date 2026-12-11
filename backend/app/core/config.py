@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     oauth_state_secret: str = ""
     frontend_base_url: str = "http://localhost:5173"
 
+    admin_email: str = "2315049@nec.edu.in"
+    session_ttl_hours: int = 24
+    auth_cookie_name: str = "cdai_session"
+    csrf_cookie_name: str = "cdai_csrf"
+
     model_config = SettingsConfigDict(
         env_file=str(ENV_FILE) if ENV_FILE.exists() else ".env",
         env_file_encoding="utf-8",
@@ -45,6 +50,12 @@ class Settings(BaseSettings):
         """Return True if a non-placeholder Gemini API key is present."""
         key = self.gemini_api_key.strip()
         return bool(key) and key != "your_gemini_api_key_here"
+
+    @property
+    def google_auth_configured(self) -> bool:
+        """Return True if a non-placeholder Google Client ID is present for identity login."""
+        client_id = self.google_client_id.strip()
+        return bool(client_id) and client_id != "your_google_client_id_here"
 
     @property
     def google_calendar_configured(self) -> bool:

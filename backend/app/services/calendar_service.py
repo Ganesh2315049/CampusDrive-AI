@@ -143,7 +143,10 @@ class CalendarService:
         input_data: dict[str, Any],
         output_data: dict[str, Any],
     ) -> AgentExecution:
+        raw_sid = input_data.get("student_id")
+        student_id_val = int(raw_sid) if isinstance(raw_sid, int) else None
         execution = AgentExecution(
+            student_id=student_id_val,
             task_name=CALENDAR_TASK_NAME,
             status=status,
             input_summary=json.dumps(input_data, default=str),
@@ -355,6 +358,7 @@ class CalendarService:
             local_start = slot_start_utc.astimezone(student_tz).strftime("%Y-%m-%d %H:%M %Z")
 
             approval = Approval(
+                student_id=student_id,
                 action_type="google_calendar_event_creation",
                 action_description=(
                     f"Create Google Calendar study event for '{task.title}' "

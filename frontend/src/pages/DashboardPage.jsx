@@ -2,20 +2,26 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Activity,
+  AlertCircle,
   Briefcase,
   Calendar,
   CalendarClock,
   CheckCircle2,
   ClipboardList,
+  Loader2,
   Server,
+  Sparkles,
 } from 'lucide-react';
 import EmptyState from '../components/EmptyState';
 import PageHeader from '../components/PageHeader';
 import StatCard from '../components/StatCard';
+import TopRecommendationCard from '../components/TopRecommendationCard';
+import { useAuth } from '../context/AuthContext';
 import {
   fetchCalendarProposals,
   fetchCalendarStatus,
   fetchDashboardSummary,
+  fetchPriorityRecommendations,
   fetchStudents,
 } from '../services/api';
 
@@ -28,6 +34,10 @@ function formatDate(value) {
 }
 
 export default function DashboardPage({ healthState }) {
+  const auth = useAuth();
+  const isAuthManaged = auth !== undefined;
+  const linkedStudent = auth?.user?.student || null;
+
   const [summary, setSummary] = useState({
     total_opportunities: 0,
     eligible_opportunities: 0,
@@ -46,6 +56,14 @@ export default function DashboardPage({ healthState }) {
     failedCount: 0,
   });
 
+  const [priorityState, setPriorityState] = useState({
+    loading: true,
+    hasStudent: false,
+    topRecommendation: null,
+    totalEvaluated: 0,
+    error: null,
+  });
+
   useEffect(() => {
     const controller = new AbortController();
     fetchDashboardSummary(controller.signal)
@@ -54,14 +72,17 @@ export default function DashboardPage({ healthState }) {
         // Keep zero defaults when API is unreachable
       });
 
-    fetchStudents(controller.signal)
-      .then(async (students) => {
-        if (!students || students.length === 0) return;
-        const firstId = students[0].id;
-        const [calStatus, proposals] = await Promise.all([
-          fetchCalendarStatus(firstId, controller.signal),
-          fetchCalendarProposals(firstId, controller.signal),
-        ]);
+    const loadStudentScopedData = async (studentId) => {
+      const [calResult, priorityResult] = await Promise.allSettled([
+        Promise.all([
+          fetchCalendarStatus(studentId, controller.signal),
+          fetchCalendarProposals(studentId, controller.signal),
+        ]),
+        fetchPriorityRecommendations(studentId, controller.signal),
+      ]);
+
+      if (calResult.status === 'fulfilled') {
+        const [calStatus, proposals] = calResult.value;
         setCalendarOverview({
           hasStudent: true,
           connected: Boolean(calStatus.connected),
@@ -70,13 +91,68 @@ export default function DashboardPage({ healthState }) {
           scheduledSessions: proposals.filter((p) => p.status === 'created').length,
           failedCount: proposals.filter((p) => p.status === 'failed').length,
         });
+      }
+
+      if (priorityResult.status === 'fulfilled') {
+        const overview = priorityResult.value;
+        setPriorityState({
+          loading: false,
+          hasStudent: true,
+          topRecommendation: overview.top_recommendation || null,
+          totalEvaluated: (overview.items || []).length,
+          error: null,
+        });
+      } else if (priorityResult.reason?.name !== 'AbortError') {
+        setPriorityState({
+          loading: false,
+          hasStudent: true,
+          topRecommendation: null,
+          totalEvaluated: 0,
+          error: priorityResult.reason?.message || 'Failed to load priority recommendations.',
+        });
+      }
+    };
+
+    if (isAuthManaged) {
+      if (!linkedStudent) {
+        setPriorityState({
+          loading: false,
+          hasStudent: false,
+          topRecommendation: null,
+          totalEvaluated: 0,
+          error: null,
+        });
+        return () => controller.abort();
+      }
+      loadStudentScopedData(linkedStudent.id);
+      return () => controller.abort();
+    }
+
+    fetchStudents(controller.signal)
+      .then(async (students) => {
+        if (!students || students.length === 0) {
+          setPriorityState({
+            loading: false,
+            hasStudent: false,
+            topRecommendation: null,
+            totalEvaluated: 0,
+            error: null,
+          });
+          return;
+        }
+        await loadStudentScopedData(students[0].id);
       })
-      .catch(() => {
-        // Ignore when backend is unreachable
+      .catch((err) => {
+        if (err.name === 'AbortError') return;
+        setPriorityState((prev) => ({
+          ...prev,
+          loading: false,
+          error: null,
+        }));
       });
 
     return () => controller.abort();
-  }, []);
+  }, [isAuthManaged, linkedStudent]);
 
   return (
     <div>
@@ -140,6 +216,54 @@ export default function DashboardPage({ healthState }) {
           icon={ClipboardList}
         />
       </div>
+
+      {/* Top Recommended Opportunity */}
+      <section className="mt-6">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-base font-semibold text-slate-900">Top Recommended Opportunity</h2>
+          <Link
+            to="/opportunities"
+            className="text-xs font-medium text-indigo-600 hover:text-indigo-700"
+          >
+            View All Opportunities
+          </Link>
+        </div>
+
+        {priorityState.loading ? (
+          <div className="flex items-center justify-center rounded-xl border border-slate-200 bg-white py-10 text-sm text-slate-500">
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            Calculating recruitment priorities...
+          </div>
+        ) : priorityState.error ? (
+          <div
+            role="alert"
+            className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
+          >
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+            <p>{priorityState.error}</p>
+          </div>
+        ) : priorityState.topRecommendation ? (
+          <TopRecommendationCard recommendation={priorityState.topRecommendation} />
+        ) : (
+          <EmptyState
+            icon={Sparkles}
+            title={
+              !priorityState.hasStudent
+                ? 'No student profile configured'
+                : priorityState.totalEvaluated === 0
+                  ? 'No recruitment opportunities available'
+                  : 'No actionable recommendation yet'
+            }
+            description={
+              !priorityState.hasStudent
+                ? 'Create a student profile on Student Profile to unlock personalized priority recommendations.'
+                : priorityState.totalEvaluated === 0
+                  ? 'Upload a recruitment notification PDF on Recruitment Opportunities to get started.'
+                  : 'Run Eligibility Analysis on Agent Activity for your pending opportunities to identify your top priority.'
+            }
+          />
+        )}
+      </section>
 
       {/* Google Calendar Integration Summary */}
       <div className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-xs">

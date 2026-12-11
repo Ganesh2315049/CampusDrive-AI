@@ -28,6 +28,7 @@ from app.services.gemini_service import (
     GeminiTimeoutError,
 )
 from main import app
+from tests.auth_test_helpers import create_user_and_authenticate
 
 
 @pytest.fixture()
@@ -148,6 +149,7 @@ def test_eligible_student_generates_plan_tasks_approval_and_execution(
     ) as mock_gen:
         app.dependency_overrides[get_agent_gemini_service] = lambda: mock_gemini
         with TestClient(app) as client:
+            create_user_and_authenticate(client, isolated_db_session, email=student.email, student=student)
             resp = client.post(
                 "/api/agent/run",
                 json={"student_id": student.id, "recruitment_id": recruitment.id},
@@ -185,6 +187,7 @@ def test_ineligible_batch_skips_gemini_and_tasks(isolated_db_session: Session) -
     with patch.object(mock_gemini, "generate_preparation_plan") as mock_gen:
         app.dependency_overrides[get_agent_gemini_service] = lambda: mock_gemini
         with TestClient(app) as client:
+            create_user_and_authenticate(client, isolated_db_session, email=student.email, student=student)
             resp = client.post(
                 "/api/agent/run",
                 json={"student_id": student.id, "recruitment_id": recruitment.id},
@@ -208,6 +211,7 @@ def test_insufficient_cgpa_rejected_deterministically(isolated_db_session: Sessi
     with patch.object(mock_gemini, "generate_preparation_plan") as mock_gen:
         app.dependency_overrides[get_agent_gemini_service] = lambda: mock_gemini
         with TestClient(app) as client:
+            create_user_and_authenticate(client, isolated_db_session, email=student.email, student=student)
             resp = client.post(
                 "/api/agent/run",
                 json={"student_id": student.id, "recruitment_id": recruitment.id},
@@ -240,6 +244,7 @@ def test_missing_student_and_recruitment_information_reported(
     ):
         app.dependency_overrides[get_agent_gemini_service] = lambda: mock_gemini
         with TestClient(app) as client:
+            create_user_and_authenticate(client, isolated_db_session, email=student.email, student=student)
             resp = client.post(
                 "/api/agent/run",
                 json={"student_id": student.id, "recruitment_id": recruitment.id},
@@ -266,6 +271,7 @@ def test_missing_student_skills_with_required_skills_flagged(
     ):
         app.dependency_overrides[get_agent_gemini_service] = lambda: mock_gemini
         with TestClient(app) as client:
+            create_user_and_authenticate(client, isolated_db_session, email=student.email, student=student)
             resp = client.post(
                 "/api/agent/run",
                 json={"student_id": student.id, "recruitment_id": recruitment.id},
@@ -290,6 +296,7 @@ def test_duplicate_execution_prevents_duplicate_tasks(isolated_db_session: Sessi
     ) as mock_gen:
         app.dependency_overrides[get_agent_gemini_service] = lambda: mock_gemini
         with TestClient(app) as client:
+            create_user_and_authenticate(client, isolated_db_session, email=student.email, student=student)
             first = client.post(
                 "/api/agent/run",
                 json={"student_id": student.id, "recruitment_id": recruitment.id},
@@ -328,6 +335,7 @@ def test_invalid_gemini_plan_and_timeout_logged_as_failed(
     ):
         app.dependency_overrides[get_agent_gemini_service] = lambda: mock_gemini
         with TestClient(app) as client:
+            create_user_and_authenticate(client, isolated_db_session, email=student.email, student=student)
             invalid_resp = client.post(
                 "/api/agent/run",
                 json={"student_id": student.id, "recruitment_id": recruitment.id},
@@ -343,6 +351,7 @@ def test_invalid_gemini_plan_and_timeout_logged_as_failed(
     ):
         app.dependency_overrides[get_agent_gemini_service] = lambda: mock_gemini
         with TestClient(app) as client:
+            create_user_and_authenticate(client, isolated_db_session, email=student.email, student=student)
             timeout_resp = client.post(
                 "/api/agent/run",
                 json={"student_id": student.id, "recruitment_id": recruitment.id},
@@ -358,6 +367,7 @@ def test_invalid_gemini_plan_and_timeout_logged_as_failed(
     ):
         app.dependency_overrides[get_agent_gemini_service] = lambda: mock_gemini
         with TestClient(app) as client:
+            create_user_and_authenticate(client, isolated_db_session, email=student.email, student=student)
             bad_json_resp = client.post(
                 "/api/agent/run",
                 json={"student_id": student.id, "recruitment_id": recruitment.id},
@@ -374,6 +384,7 @@ def test_invalid_gemini_plan_and_timeout_logged_as_failed(
 def test_agent_api_not_found_and_supporting_endpoints(isolated_db_session: Session) -> None:
     """Verify 404 handling, student CRUD, task status updates, approvals, and dashboard summary."""
     with TestClient(app) as client:
+        create_user_and_authenticate(client, isolated_db_session, email="diya@college.edu")
         # Missing student/recruitment
         missing_resp = client.post(
             "/api/agent/run",

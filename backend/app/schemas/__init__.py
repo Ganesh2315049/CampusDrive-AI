@@ -12,6 +12,13 @@ from app.schemas.agent import (
     StudentUpdate,
     TaskStatusUpdate,
 )
+from app.schemas.auth import (
+    AuthUserRead,
+    GoogleLoginRequest,
+    GoogleLoginResponse,
+    LinkedStudentSummary,
+    LogoutResponse,
+)
 from app.schemas.calendar import (
     BusyIntervalRead,
     CalendarAuthUrlResponse,
@@ -36,6 +43,10 @@ from app.schemas.entities import (
     StudentRead,
 )
 from app.schemas.health import HealthResponse
+from app.schemas.priority import (
+    PriorityOverviewResponse,
+    PriorityRecommendationRead,
+)
 
 __all__ = [
     "AgentExecutionRead",
@@ -44,6 +55,7 @@ __all__ = [
     "ApplicationRead",
     "ApprovalDecisionRequest",
     "ApprovalRead",
+    "AuthUserRead",
     "BusyIntervalRead",
     "CalendarAuthUrlResponse",
     "CalendarAvailabilityResponse",
@@ -52,10 +64,16 @@ __all__ = [
     "CalendarEventProposalRead",
     "DashboardSummaryResponse",
     "EligibilityResult",
+    "GoogleLoginRequest",
+    "GoogleLoginResponse",
     "HealthResponse",
+    "LinkedStudentSummary",
+    "LogoutResponse",
     "PreparationPlanSchema",
     "PreparationPlanTaskSchema",
     "PreparationTaskRead",
+    "PriorityOverviewResponse",
+    "PriorityRecommendationRead",
     "ProposalActionResponse",
     "ProposalDecisionRequest",
     "RecruitmentDetailRead",

@@ -7,10 +7,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api import (
+    admin_router,
     agent_router,
+    auth_router,
     calendar_router,
     dashboard_router,
     health_router,
+    priority_router,
     recruitments_router,
     students_router,
     tasks_router,
@@ -53,12 +56,15 @@ def create_app() -> FastAPI:
         )
 
     application.include_router(health_router)
+    application.include_router(auth_router)
+    application.include_router(admin_router)
     application.include_router(recruitments_router)
     application.include_router(students_router)
     application.include_router(tasks_router)
     application.include_router(agent_router)
     application.include_router(dashboard_router)
     application.include_router(calendar_router)
+    application.include_router(priority_router)
     return application
 
 

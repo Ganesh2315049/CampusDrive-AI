@@ -18,6 +18,7 @@ from app.models import GoogleOAuthToken, OAuthStateNonce, PreparationTask, Recru
 from app.services.calendar_service import CalendarAPIError
 from app.services.google_oauth_service import GOOGLE_CALENDAR_SCOPES, GoogleOAuthService
 from main import app
+from tests.auth_test_helpers import create_user_and_authenticate
 
 
 def _make_settings() -> Settings:
@@ -129,6 +130,9 @@ def test_oauth_url_callback_status_and_disconnect(route_env) -> None:
     session, student, _, _, settings = route_env
 
     with TestClient(app) as client:
+        create_user_and_authenticate(
+            client, session, email=student.email, student=student, settings=settings
+        )
         # 1. Auth URL generation
         url_resp = client.get("/api/calendar/auth/url", params={"student_id": student.id})
         assert url_resp.status_code == 200
@@ -221,6 +225,9 @@ def test_availability_propose_list_detail_approve_and_idempotency(route_env) -> 
 
     with patch("app.services.calendar_service.CalendarService._build_calendar_client", return_value=mock_client):
         with TestClient(app) as client:
+            create_user_and_authenticate(
+                client, session, email=student.email, student=student, settings=settings
+            )
             # 6. Availability retrieval (busy intervals only, no private details)
             avail_resp = client.get("/api/calendar/availability", params={"student_id": student.id})
             assert avail_resp.status_code == 200
@@ -309,6 +316,9 @@ def test_rejection_prevents_event_creation(route_env) -> None:
     mock_client = _mock_google_client()
     with patch("app.services.calendar_service.CalendarService._build_calendar_client", return_value=mock_client):
         with TestClient(app) as client:
+            create_user_and_authenticate(
+                client, session, email=student.email, student=student, settings=settings
+            )
             prop_id = client.post("/api/calendar/propose", json={"student_id": student.id}).json()["proposals"][0]["id"]
 
             reject_resp = client.post(
@@ -349,6 +359,9 @@ def test_missing_records_and_ownership_mismatch(route_env) -> None:
     mock_client = _mock_google_client()
     with patch("app.services.calendar_service.CalendarService._build_calendar_client", return_value=mock_client):
         with TestClient(app) as client:
+            create_user_and_authenticate(
+                client, session, email=student.email, student=student, settings=settings
+            )
             # Missing student
             assert client.get("/api/calendar/status", params={"student_id": 99999}).status_code == 404
             assert client.post("/api/calendar/propose", json={"student_id": 99999}).status_code == 404
@@ -393,6 +406,9 @@ def test_missing_google_config_and_provider_failures(route_env) -> None:
     unconfigured = Settings(_env_file=None)
     app.dependency_overrides[get_settings] = lambda: unconfigured
     with TestClient(app) as client:
+        create_user_and_authenticate(
+            client, session, email=student.email, student=student, settings=unconfigured
+        )
         status_resp = client.get("/api/calendar/status", params={"student_id": student.id})
         assert status_resp.status_code == 200
         assert status_resp.json()["configured"] is False
@@ -416,6 +432,9 @@ def test_missing_google_config_and_provider_failures(route_env) -> None:
         side_effect=CalendarAPIError("Google Calendar FreeBusy API failed with HTTP 503.", status_code=502),
     ):
         with TestClient(app) as client:
+            create_user_and_authenticate(
+                client, session, email=student.email, student=student, settings=settings
+            )
             avail_err = client.get("/api/calendar/availability", params={"student_id": student.id})
             assert avail_err.status_code == 502
             _assert_no_secrets(avail_err.text, settings)

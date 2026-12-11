@@ -1,4 +1,19 @@
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+const CSRF_COOKIE_NAME = 'cdai_csrf';
+
+export function getCsrfToken() {
+  if (typeof document === 'undefined' || !document.cookie) {
+    return '';
+  }
+  const cookies = document.cookie.split(';');
+  for (const raw of cookies) {
+    const [name, ...rest] = raw.trim().split('=');
+    if (name === CSRF_COOKIE_NAME) {
+      return decodeURIComponent(rest.join('='));
+    }
+  }
+  return '';
+}
 
 async function parseErrorMessage(response, fallbackMessage) {
   try {
@@ -16,12 +31,18 @@ async function parseErrorMessage(response, fallbackMessage) {
 }
 
 async function requestJson(path, options = {}, fallbackError = 'Request failed') {
+  const method = (options.method || 'GET').toUpperCase();
+  const isMutating = !['GET', 'HEAD', 'OPTIONS'].includes(method);
+  const csrfToken = isMutating ? getCsrfToken() : '';
+
   const response = await fetch(`${API_BASE_URL}${path}`, {
+    credentials: 'include',
     headers: {
       Accept: 'application/json',
       ...(options.body && !(options.body instanceof FormData)
         ? { 'Content-Type': 'application/json' }
         : {}),
+      ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {}),
       ...options.headers,
     },
     ...options,
@@ -29,7 +50,9 @@ async function requestJson(path, options = {}, fallbackError = 'Request failed')
 
   if (!response.ok) {
     const message = await parseErrorMessage(response, `${fallbackError} (${response.status})`);
-    throw new Error(message);
+    const err = new Error(message);
+    err.status = response.status;
+    throw err;
   }
 
   return response.json();
@@ -81,6 +104,30 @@ export function updateStudent(studentId, payload) {
   return requestJson(
     `/api/students/${studentId}`,
     { method: 'PUT', body: JSON.stringify(payload) },
+    'Failed to update student profile'
+  );
+}
+
+export function fetchMyStudentProfile(signal) {
+  return requestJson(
+    '/api/students/me',
+    { method: 'GET', signal },
+    'Failed to load your student profile'
+  );
+}
+
+export function createMyStudentProfile(data) {
+  return requestJson(
+    '/api/students/me',
+    { method: 'POST', body: JSON.stringify(data) },
+    'Failed to create student profile'
+  );
+}
+
+export function updateMyStudentProfile(data) {
+  return requestJson(
+    '/api/students/me',
+    { method: 'PUT', body: JSON.stringify(data) },
     'Failed to update student profile'
   );
 }
@@ -207,6 +254,62 @@ export function rejectCalendarProposal(proposalId, studentId) {
     `/api/calendar/proposals/${proposalId}/reject`,
     { method: 'POST', body: JSON.stringify({ student_id: Number(studentId) }) },
     'Failed to reject calendar proposal'
+  );
+}
+
+export function fetchPriorityRecommendations(studentId, signal) {
+  return requestJson(
+    `/api/priority/recommendations?student_id=${encodeURIComponent(studentId)}`,
+    { method: 'GET', signal },
+    'Failed to load priority recommendations'
+  );
+}
+
+export function loginWithGoogle(credential) {
+  return requestJson(
+    '/api/auth/google',
+    { method: 'POST', body: JSON.stringify({ credential }) },
+    'Google sign-in failed'
+  );
+}
+
+export function registerWithPassword(payload) {
+  return requestJson(
+    '/api/auth/register',
+    { method: 'POST', body: JSON.stringify(payload) },
+    'Registration failed'
+  );
+}
+
+export function loginWithPassword(payload) {
+  return requestJson(
+    '/api/auth/login',
+    { method: 'POST', body: JSON.stringify(payload) },
+    'Sign in failed'
+  );
+}
+
+export function fetchCurrentUser(signal) {
+  return requestJson('/api/auth/me', { method: 'GET', signal }, 'Failed to fetch current user');
+}
+
+export function logoutUser() {
+  return requestJson('/api/auth/logout', { method: 'POST' }, 'Failed to sign out');
+}
+
+export function fetchAdminOverview(signal) {
+  return requestJson(
+    '/api/admin/overview',
+    { method: 'GET', signal },
+    'Failed to load admin overview'
+  );
+}
+
+export function fetchAdminUsers(limit = 50, offset = 0, signal) {
+  return requestJson(
+    `/api/admin/users?limit=${encodeURIComponent(limit)}&offset=${encodeURIComponent(offset)}`,
+    { method: 'GET', signal },
+    'Failed to load users'
   );
 }
 

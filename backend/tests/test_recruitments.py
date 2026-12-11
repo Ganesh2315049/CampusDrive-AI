@@ -25,6 +25,7 @@ from app.services.gemini_service import (
 )
 from app.services.pdf_service import MAX_PDF_SIZE_BYTES
 from main import app
+from tests.auth_test_helpers import authenticate_as_admin
 
 
 def _make_pdf_bytes(text: str | None = None) -> bytes:
@@ -95,6 +96,7 @@ def test_valid_pdf_upload_and_persistence(isolated_db_session: Session) -> None:
     ) as mock_extract:
         app.dependency_overrides[get_gemini_service] = lambda: mock_service
         with TestClient(app) as client:
+            authenticate_as_admin(client, isolated_db_session)
             response = client.post(
                 "/api/recruitments/upload",
                 files={"file": ("acme_drive.pdf", pdf_bytes, "application/pdf")},
@@ -129,6 +131,7 @@ def test_duplicate_pdf_upload_rejected(isolated_db_session: Session) -> None:
     ):
         app.dependency_overrides[get_gemini_service] = lambda: mock_service
         with TestClient(app) as client:
+            authenticate_as_admin(client, isolated_db_session)
             first = client.post(
                 "/api/recruitments/upload",
                 files={"file": ("drive.pdf", pdf_bytes, "application/pdf")},
@@ -145,6 +148,7 @@ def test_duplicate_pdf_upload_rejected(isolated_db_session: Session) -> None:
 def test_invalid_file_type_rejected(isolated_db_session: Session) -> None:
     """Reject non-PDF extensions and spoofed .pdf files without PDF magic bytes."""
     with TestClient(app) as client:
+        authenticate_as_admin(client, isolated_db_session)
         txt_resp = client.post(
             "/api/recruitments/upload",
             files={"file": ("notes.txt", b"plain text", "text/plain")},
@@ -163,6 +167,7 @@ def test_oversized_pdf_rejected(isolated_db_session: Session) -> None:
     oversized_bytes = b"%PDF-1.4\n" + (b"0" * MAX_PDF_SIZE_BYTES)
 
     with TestClient(app) as client:
+        authenticate_as_admin(client, isolated_db_session)
         response = client.post(
             "/api/recruitments/upload",
             files={"file": ("huge.pdf", oversized_bytes, "application/pdf")},
@@ -176,6 +181,7 @@ def test_corrupted_pdf_rejected(isolated_db_session: Session) -> None:
     corrupted_bytes = b"%PDF-1.4\n%%corrupted-stream-data-no-xref-or-pages"
 
     with TestClient(app) as client:
+        authenticate_as_admin(client, isolated_db_session)
         response = client.post(
             "/api/recruitments/upload",
             files={"file": ("corrupted.pdf", corrupted_bytes, "application/pdf")},
@@ -189,6 +195,7 @@ def test_textless_pdf_rejected(isolated_db_session: Session) -> None:
     blank_pdf_bytes = _make_pdf_bytes(text=None)
 
     with TestClient(app) as client:
+        authenticate_as_admin(client, isolated_db_session)
         response = client.post(
             "/api/recruitments/upload",
             files={"file": ("blank.pdf", blank_pdf_bytes, "application/pdf")},
@@ -218,6 +225,7 @@ def test_gemini_api_failures_handled(
     with patch.object(mock_service, "extract_recruitment_details", side_effect=exc):
         app.dependency_overrides[get_gemini_service] = lambda: mock_service
         with TestClient(app) as client:
+            authenticate_as_admin(client, isolated_db_session)
             response = client.post(
                 "/api/recruitments/upload",
                 files={"file": ("drive.pdf", pdf_bytes, "application/pdf")},
@@ -248,6 +256,7 @@ def test_invalid_gemini_json_rejected(isolated_db_session: Session) -> None:
     with patch.object(service, "extract_recruitment_details", return_value=incomplete_payload):
         app.dependency_overrides[get_gemini_service] = lambda: service
         with TestClient(app) as client:
+            authenticate_as_admin(client, isolated_db_session)
             response = client.post(
                 "/api/recruitments/upload",
                 files={"file": ("missing_company.pdf", pdf_bytes, "application/pdf")},
@@ -278,6 +287,7 @@ def test_optional_missing_fields_preserved_as_null(isolated_db_session: Session)
     with patch.object(mock_service, "extract_recruitment_details", return_value=minimal_payload):
         app.dependency_overrides[get_gemini_service] = lambda: mock_service
         with TestClient(app) as client:
+            authenticate_as_admin(client, isolated_db_session)
             response = client.post(
                 "/api/recruitments/upload",
                 files={"file": ("beta.pdf", pdf_bytes, "application/pdf")},
@@ -311,6 +321,7 @@ def test_list_and_detail_endpoints(isolated_db_session: Session) -> None:
     isolated_db_session.refresh(record)
 
     with TestClient(app) as client:
+        authenticate_as_admin(client, isolated_db_session)
         list_resp = client.get("/api/recruitments")
         detail_resp = client.get(f"/api/recruitments/{record.id}")
         missing_resp = client.get("/api/recruitments/999999")

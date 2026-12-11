@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   Briefcase,
@@ -15,9 +16,13 @@ import {
 } from 'lucide-react';
 import EmptyState from '../components/EmptyState';
 import PageHeader from '../components/PageHeader';
+import PriorityBadge from '../components/PriorityBadge';
+import { useAuth } from '../context/AuthContext';
 import {
+  fetchPriorityRecommendations,
   fetchRecruitmentById,
   fetchRecruitments,
+  fetchStudents,
   uploadRecruitmentPdf,
 } from '../services/api';
 
@@ -42,7 +47,26 @@ function formatDate(value) {
   });
 }
 
+function formatEligibilityLabel(status) {
+  if (status === 'eligible') return 'Eligible';
+  if (status === 'ineligible') return 'Ineligible';
+  return 'Not evaluated yet';
+}
+
+function formatDeadlineUrgency(daysUntilDeadline, applicationDeadline) {
+  if (!applicationDeadline) return 'Not specified';
+  if (daysUntilDeadline === null || daysUntilDeadline === undefined) return 'Not specified';
+  if (daysUntilDeadline < 0) return 'Expired';
+  if (daysUntilDeadline === 0) return 'Due today';
+  return `${daysUntilDeadline} day(s) remaining`;
+}
+
 export default function RecruitmentPage() {
+  const auth = useAuth();
+  const isAuthManaged = auth !== undefined;
+  const isAdmin = !isAuthManaged || auth?.user?.role === 'ADMIN';
+  const linkedStudent = auth?.user?.student || null;
+
   const fileInputRef = useRef(null);
 
   const [recruitments, setRecruitments] = useState([]);
@@ -54,6 +78,34 @@ export default function RecruitmentPage() {
   const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState(null);
   const [uploadSuccess, setUploadSuccess] = useState(null);
+
+  const [students, setStudents] = useState([]);
+  const [selectedStudentId, setSelectedStudentId] = useState('');
+  const [priorityByRecruitmentId, setPriorityByRecruitmentId] = useState({});
+  const [priorityLoading, setPriorityLoading] = useState(false);
+  const [priorityError, setPriorityError] = useState(null);
+
+  const loadPriority = useCallback(async (studentId, signal) => {
+    if (!studentId) {
+      setPriorityByRecruitmentId({});
+      return;
+    }
+    setPriorityLoading(true);
+    setPriorityError(null);
+    try {
+      const overview = await fetchPriorityRecommendations(studentId, signal);
+      const map = {};
+      for (const item of overview.items || []) {
+        map[item.recruitment_id] = item;
+      }
+      setPriorityByRecruitmentId(map);
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+      setPriorityError(err.message || 'Failed to load priority scores.');
+    } finally {
+      setPriorityLoading(false);
+    }
+  }, []);
 
   const loadRecruitments = useCallback(async (signal, preferredId = null) => {
     setListLoading(true);
@@ -76,8 +128,37 @@ export default function RecruitmentPage() {
   useEffect(() => {
     const controller = new AbortController();
     loadRecruitments(controller.signal);
+
+    if (isAuthManaged) {
+      if (linkedStudent) {
+        const ownId = String(linkedStudent.id);
+        setStudents([linkedStudent]);
+        setSelectedStudentId(ownId);
+        loadPriority(ownId, controller.signal);
+      } else {
+        setStudents([]);
+        setSelectedStudentId('');
+        setPriorityByRecruitmentId({});
+      }
+      return () => controller.abort();
+    }
+
+    fetchStudents(controller.signal)
+      .then((studentList) => {
+        setStudents(studentList);
+        if (studentList.length > 0) {
+          const firstId = String(studentList[0].id);
+          setSelectedStudentId(firstId);
+          loadPriority(firstId, controller.signal);
+        }
+      })
+      .catch((err) => {
+        if (err.name === 'AbortError') return;
+        setPriorityError(err.message || 'Failed to load student profiles.');
+      });
+
     return () => controller.abort();
-  }, [loadRecruitments]);
+  }, [isAuthManaged, linkedStudent, loadRecruitments, loadPriority]);
 
   useEffect(() => {
     if (!selectedId) {
@@ -130,6 +211,9 @@ export default function RecruitmentPage() {
         `Extracted and saved ${created.company_name} — ${created.role} (${created.source_filename || file.name}).`
       );
       await loadRecruitments(undefined, created.id);
+      if (selectedStudentId) {
+        await loadPriority(selectedStudentId);
+      }
     } catch (err) {
       setError(err.message || 'Failed to process recruitment PDF.');
     } finally {
@@ -162,70 +246,119 @@ export default function RecruitmentPage() {
     setIsDragging(false);
   };
 
+  const handleRefreshAll = () => {
+    loadRecruitments();
+    if (selectedStudentId) {
+      loadPriority(selectedStudentId);
+    }
+  };
+
+  const handleStudentChange = (nextId) => {
+    setSelectedStudentId(nextId);
+    loadPriority(nextId);
+  };
+
+  const selectedPriority = selectedId ? priorityByRecruitmentId[selectedId] : null;
+
   return (
     <div>
       <PageHeader
         title="Recruitment Opportunities"
         subtitle="Upload campus placement PDFs to extract structured requirements and manage opportunities."
         rightContent={
-          <button
-            type="button"
-            onClick={() => loadRecruitments()}
-            disabled={listLoading}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${listLoading ? 'animate-spin' : ''}`} />
-            Refresh List
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {!isAuthManaged && students.length > 1 && (
+              <select
+                aria-label="Select student for priority"
+                value={selectedStudentId}
+                onChange={(e) => handleStudentChange(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-700 focus:border-indigo-500 focus:outline-none"
+              >
+                {students.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button
+              type="button"
+              onClick={handleRefreshAll}
+              disabled={listLoading || priorityLoading}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${listLoading || priorityLoading ? 'animate-spin' : ''}`}
+              />
+              Refresh List
+            </button>
+          </div>
         }
       />
 
-      {/* PDF Upload Dropzone */}
-      <div
-        onDrop={handleDrop}
-        onDragOver={handleDragOver}
-        onDragLeave={handleDragLeave}
-        className={`mb-6 rounded-xl border-2 border-dashed p-6 transition-colors ${
-          isDragging
-            ? 'border-indigo-500 bg-indigo-50/60'
-            : 'border-slate-300 bg-white hover:border-slate-400'
-        }`}
-      >
-        <div className="flex flex-col items-center justify-center text-center">
-          <div className="mb-3 rounded-full bg-indigo-50 p-3 text-indigo-600">
-            {uploading ? (
-              <Loader2 className="h-6 w-6 animate-spin" />
-            ) : (
-              <Upload className="h-6 w-6" />
-            )}
-          </div>
-          <h2 className="text-sm font-semibold text-slate-900">
-            {uploading ? 'Extracting recruitment details...' : 'Upload Recruitment Notification PDF'}
-          </h2>
-          <p className="mt-1 text-xs text-slate-500">
-            Drag and drop a PDF file here, or click to browse. Maximum file size: 10 MB.
-          </p>
+      {/* PDF Upload Dropzone (ADMIN only) */}
+      {isAdmin && (
+        <div
+          onDrop={handleDrop}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          className={`mb-6 rounded-xl border-2 border-dashed p-6 transition-colors ${
+            isDragging
+              ? 'border-indigo-500 bg-indigo-50/60'
+              : 'border-slate-300 bg-white hover:border-slate-400'
+          }`}
+        >
+          <div className="flex flex-col items-center justify-center text-center">
+            <div className="mb-3 rounded-full bg-indigo-50 p-3 text-indigo-600">
+              {uploading ? (
+                <Loader2 className="h-6 w-6 animate-spin" />
+              ) : (
+                <Upload className="h-6 w-6" />
+              )}
+            </div>
+            <h2 className="text-sm font-semibold text-slate-900">
+              {uploading ? 'Extracting recruitment details...' : 'Upload Recruitment Notification PDF'}
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Drag and drop a PDF file here, or click to browse. Maximum file size: 10 MB.
+            </p>
 
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".pdf,application/pdf"
-            onChange={handleFileChange}
-            disabled={uploading}
-            className="hidden"
-            id="recruitment-pdf-upload"
-          />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={uploading}
-            className="mt-4 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            <FileText className="h-4 w-4" />
-            {uploading ? 'Processing PDF...' : 'Select PDF File'}
-          </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,application/pdf"
+              onChange={handleFileChange}
+              disabled={uploading}
+              className="hidden"
+              id="recruitment-pdf-upload"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploading}
+              className="mt-4 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <FileText className="h-4 w-4" />
+              {uploading ? 'Processing PDF...' : 'Select PDF File'}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
+
+      {isAuthManaged && !linkedStudent && (
+        <div className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+          <p>
+            Link or create your student profile to view personalized priority recommendations for
+            these opportunities.
+          </p>
+          <Link
+            to="/profile"
+            className="shrink-0 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100"
+          >
+            Go to Student Profile
+          </Link>
+        </div>
+      )}
 
       {/* Status Alerts */}
       {error && (
@@ -245,6 +378,13 @@ export default function RecruitmentPage() {
             <p className="font-semibold">Recruitment PDF processed</p>
             <p className="mt-0.5 text-emerald-700">{uploadSuccess}</p>
           </div>
+        </div>
+      )}
+
+      {priorityError && (
+        <div className="mb-6 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+          <p>{priorityError}</p>
         </div>
       )}
 
@@ -271,6 +411,7 @@ export default function RecruitmentPage() {
             <div className="space-y-2.5">
               {recruitments.map((item) => {
                 const isSelected = item.id === selectedId;
+                const itemPriority = priorityByRecruitmentId[item.id];
                 return (
                   <button
                     key={item.id}
@@ -287,9 +428,20 @@ export default function RecruitmentPage() {
                         <p className="text-sm font-semibold text-slate-900">{item.company_name}</p>
                         <p className="mt-0.5 text-sm text-slate-600">{item.role}</p>
                       </div>
-                      <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
-                        {item.eligible_batch ? `Batch ${item.eligible_batch}` : NOT_SPECIFIED}
-                      </span>
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        {itemPriority ? (
+                          <div className="flex items-center gap-1.5">
+                            <PriorityBadge category={itemPriority.priority_category} />
+                            <span className="text-xs font-semibold text-slate-700">
+                              {itemPriority.priority_score}/100
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+                            {item.eligible_batch ? `Batch ${item.eligible_batch}` : NOT_SPECIFIED}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
@@ -337,6 +489,68 @@ export default function RecruitmentPage() {
                     {formatDate(selectedDetail.created_at)}
                   </p>
                 </div>
+
+                {/* Priority & Readiness Summary */}
+                {selectedPriority && (
+                  <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                        Priority & Readiness
+                      </h4>
+                      <div className="flex items-center gap-2">
+                        <PriorityBadge category={selectedPriority.priority_category} />
+                        <span className="text-xs font-semibold text-slate-800">
+                          {selectedPriority.priority_score} / 100
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
+                      <div>
+                        <span className="text-slate-500">Eligibility:</span>{' '}
+                        <span className="font-semibold text-slate-900">
+                          {formatEligibilityLabel(selectedPriority.eligibility_status)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">Deadline Urgency:</span>{' '}
+                        <span className="font-semibold text-slate-900">
+                          {formatDeadlineUrgency(
+                            selectedPriority.days_until_deadline,
+                            selectedPriority.application_deadline
+                          )}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">Preparation:</span>{' '}
+                        <span className="font-semibold text-slate-900">
+                          {selectedPriority.total_tasks === 0
+                            ? '0 tasks'
+                            : `${selectedPriority.completed_tasks}/${selectedPriority.total_tasks} done (${selectedPriority.remaining_tasks} left · ${selectedPriority.completion_percentage}%)`}
+                        </span>
+                      </div>
+                    </div>
+
+                    {selectedPriority.reasons.length > 0 && (
+                      <ul className="mt-3 list-disc space-y-1 pl-4 text-xs text-slate-700">
+                        {selectedPriority.reasons.map((reason, idx) => (
+                          <li key={idx}>{reason}</li>
+                        ))}
+                      </ul>
+                    )}
+
+                    {selectedPriority.missing_info.length > 0 && (
+                      <p className="mt-2 text-xs text-amber-700">
+                        Missing: {selectedPriority.missing_info.join(' ')}
+                      </p>
+                    )}
+
+                    <p className="mt-3 rounded-lg bg-white px-3 py-2 text-xs text-indigo-900">
+                      <span className="font-semibold">Next Action:</span>{' '}
+                      {selectedPriority.recommended_action}
+                    </p>
+                  </div>
+                )}
 
                 {/* Key Metadata Grid */}
                 <dl className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">

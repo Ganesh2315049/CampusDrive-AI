@@ -10,6 +10,8 @@ from app.models.models import (
     PreparationTask,
     Recruitment,
     Student,
+    User,
+    UserSession,
 )
 
 __all__ = [
@@ -22,4 +24,6 @@ __all__ = [
     "PreparationTask",
     "Recruitment",
     "Student",
+    "User",
+    "UserSession",
 ]

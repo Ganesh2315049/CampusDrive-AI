@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import EmptyState from '../components/EmptyState';
 import PageHeader from '../components/PageHeader';
+import { useAuth } from '../context/AuthContext';
 import {
   decideApproval,
   fetchAgentExecutions,
@@ -21,6 +22,10 @@ import {
 } from '../services/api';
 
 export default function AgentActivityPage({ healthState }) {
+  const auth = useAuth();
+  const isAuthManaged = auth !== undefined;
+  const linkedStudent = auth?.user?.student || null;
+
   const geminiConfigured = healthState.data?.gemini_configured;
   const geminiModel = healthState.data?.gemini_model || 'Not reported';
 
@@ -40,7 +45,7 @@ export default function AgentActivityPage({ healthState }) {
     setLoading(true);
     try {
       const [studentList, recruitmentList, executionList, approvalList] = await Promise.all([
-        fetchStudents(signal),
+        isAuthManaged ? Promise.resolve(linkedStudent ? [linkedStudent] : []) : fetchStudents(signal),
         fetchRecruitments(signal),
         fetchAgentExecutions(signal),
         fetchApprovals(signal),
@@ -52,6 +57,8 @@ export default function AgentActivityPage({ healthState }) {
 
       if (studentList.length > 0) {
         setSelectedStudentId((prev) => prev || String(studentList[0].id));
+      } else {
+        setSelectedStudentId('');
       }
       if (recruitmentList.length > 0) {
         setSelectedRecruitmentId((prev) => prev || String(recruitmentList[0].id));
@@ -62,7 +69,7 @@ export default function AgentActivityPage({ healthState }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isAuthManaged, linkedStudent]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -157,22 +164,30 @@ export default function AgentActivityPage({ healthState }) {
         <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
           <div>
             <label className="block text-xs font-medium text-slate-700">Student Profile</label>
-            <select
-              value={selectedStudentId}
-              onChange={(e) => setSelectedStudentId(e.target.value)}
-              disabled={loading || students.length === 0}
-              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none disabled:bg-slate-50"
-            >
-              {students.length === 0 ? (
-                <option value="">No student profiles found</option>
-              ) : (
-                students.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name} (Batch {s.batch}, CGPA {s.cgpa})
-                  </option>
-                ))
-              )}
-            </select>
+            {isAuthManaged ? (
+              <div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                {linkedStudent
+                  ? `${linkedStudent.name} (Batch ${linkedStudent.batch}, CGPA ${linkedStudent.cgpa})`
+                  : 'No student profile linked yet'}
+              </div>
+            ) : (
+              <select
+                value={selectedStudentId}
+                onChange={(e) => setSelectedStudentId(e.target.value)}
+                disabled={loading || students.length === 0}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none disabled:bg-slate-50"
+              >
+                {students.length === 0 ? (
+                  <option value="">No student profiles found</option>
+                ) : (
+                  students.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} (Batch {s.batch}, CGPA {s.cgpa})
+                    </option>
+                  ))
+                )}
+              </select>
+            )}
           </div>
 
           <div>

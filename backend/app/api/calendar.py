@@ -10,8 +10,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
+from app.core.security import get_current_user, require_student_owner, verify_csrf
 from app.database.session import get_db
-from app.models.models import CalendarEventProposal, Student
+from app.models.models import CalendarEventProposal, Student, User, UserSession
 from app.schemas.calendar import (
     BusyIntervalRead,
     CalendarAuthUrlResponse,
@@ -50,14 +51,8 @@ def get_calendar_service(
     return CalendarService(oauth_service=oauth_service)
 
 
-def _require_student(db: Session, student_id: int) -> Student:
-    student = db.get(Student, student_id)
-    if student is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Student {student_id} not found.",
-        )
-    return student
+def _require_student(db: Session, student_id: int, current_user: User) -> Student:
+    return require_student_owner(student_id, current_user, db, allow_admin=False)
 
 
 def _require_owned_proposal(
@@ -100,11 +95,12 @@ def _build_frontend_redirect(settings: Settings, params: dict[str, str]) -> str:
 )
 def get_google_auth_url(
     student_id: int = Query(..., gt=0),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     oauth_service: GoogleOAuthService = Depends(get_oauth_service),
 ) -> CalendarAuthUrlResponse:
     """Generate a one-time HMAC-signed Google OAuth consent URL for a student."""
-    _require_student(db, student_id)
+    _require_student(db, student_id, current_user)
     try:
         auth_url = oauth_service.create_authorization_url(db, student_id)
     except GoogleOAuthError as exc:
@@ -180,12 +176,13 @@ def google_auth_callback(
 )
 def get_calendar_status(
     student_id: int = Query(..., gt=0),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
     oauth_service: GoogleOAuthService = Depends(get_oauth_service),
 ) -> CalendarConnectionStatusResponse:
     """Return connection metadata for a student without exposing tokens or secrets."""
-    _require_student(db, student_id)
+    _require_student(db, student_id, current_user)
     conn_status = oauth_service.get_connection_status(db, student_id)
     return CalendarConnectionStatusResponse(
         student_id=student_id,
@@ -204,11 +201,12 @@ def get_calendar_status(
 )
 def disconnect_calendar(
     student_id: int = Query(..., gt=0),
+    auth: tuple[User, UserSession] = Depends(verify_csrf),
     db: Session = Depends(get_db),
     oauth_service: GoogleOAuthService = Depends(get_oauth_service),
 ) -> CalendarDisconnectResponse:
     """Revoke (best-effort) and delete stored Google OAuth credentials for a student."""
-    _require_student(db, student_id)
+    _require_student(db, student_id, auth[0])
     disconnected = oauth_service.disconnect(db, student_id)
     return CalendarDisconnectResponse(student_id=student_id, disconnected=disconnected)
 
@@ -222,11 +220,12 @@ def get_calendar_availability(
     student_id: int = Query(..., gt=0),
     time_min: datetime | None = Query(default=None),
     time_max: datetime | None = Query(default=None),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     calendar_service: CalendarService = Depends(get_calendar_service),
 ) -> CalendarAvailabilityResponse:
     """Return busy intervals only (never private event titles or descriptions)."""
-    student = _require_student(db, student_id)
+    student = _require_student(db, student_id, current_user)
     now_utc = datetime.now(timezone.utc)
     start_utc = (
         (time_min if time_min.tzinfo else time_min.replace(tzinfo=timezone.utc))
@@ -275,11 +274,12 @@ def get_calendar_availability(
 )
 def propose_calendar_schedule(
     payload: ScheduleProposalRequest,
+    auth: tuple[User, UserSession] = Depends(verify_csrf),
     db: Session = Depends(get_db),
     calendar_service: CalendarService = Depends(get_calendar_service),
 ) -> ScheduleProposalBatchResponse:
     """Generate approval-gated calendar proposals without calling events.insert."""
-    student = _require_student(db, payload.student_id)
+    student = _require_student(db, payload.student_id, auth[0])
     try:
         batch = calendar_service.propose_schedule(
             db,
@@ -316,10 +316,11 @@ def propose_calendar_schedule(
 )
 def list_calendar_proposals(
     student_id: int = Query(..., gt=0),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[CalendarEventProposalRead]:
     """Return all calendar event proposals belonging to a student."""
-    _require_student(db, student_id)
+    _require_student(db, student_id, current_user)
     stmt = (
         select(CalendarEventProposal)
         .where(CalendarEventProposal.student_id == student_id)
@@ -337,10 +338,11 @@ def list_calendar_proposals(
 def get_calendar_proposal(
     proposal_id: int,
     student_id: int = Query(..., gt=0),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> CalendarEventProposalRead:
     """Return a single calendar proposal after checking student association."""
-    _require_student(db, student_id)
+    _require_student(db, student_id, current_user)
     proposal = _require_owned_proposal(db, proposal_id, student_id)
     return CalendarEventProposalRead.model_validate(proposal)
 
@@ -353,11 +355,12 @@ def get_calendar_proposal(
 def approve_calendar_proposal(
     proposal_id: int,
     payload: ProposalDecisionRequest,
+    auth: tuple[User, UserSession] = Depends(verify_csrf),
     db: Session = Depends(get_db),
     calendar_service: CalendarService = Depends(get_calendar_service),
 ) -> ProposalActionResponse:
     """Record explicit Approval and create the Google Calendar event (idempotent)."""
-    _require_student(db, payload.student_id)
+    _require_student(db, payload.student_id, auth[0])
     _require_owned_proposal(db, proposal_id, payload.student_id)
 
     try:
@@ -382,11 +385,12 @@ def approve_calendar_proposal(
 def reject_calendar_proposal(
     proposal_id: int,
     payload: ProposalDecisionRequest,
+    auth: tuple[User, UserSession] = Depends(verify_csrf),
     db: Session = Depends(get_db),
     calendar_service: CalendarService = Depends(get_calendar_service),
 ) -> ProposalActionResponse:
     """Reject a calendar event proposal without creating any Google Calendar event."""
-    _require_student(db, payload.student_id)
+    _require_student(db, payload.student_id, auth[0])
     _require_owned_proposal(db, proposal_id, payload.student_id)
 
     try:

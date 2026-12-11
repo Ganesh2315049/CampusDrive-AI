@@ -5,6 +5,20 @@ from app.services.agent_service import (
     RecruitmentAgentOrchestrator,
     ToolRegistry,
 )
+from app.services.auth_service import (
+    ADMIN_ROLE,
+    USER_ROLE,
+    AuthConfigError,
+    AuthError,
+    AuthResult,
+    AuthService,
+    InactiveUserError,
+    InvalidGoogleTokenError,
+    InvalidSessionError,
+    SessionBundle,
+    VerifiedGoogleIdentity,
+    hash_session_token,
+)
 from app.services.calendar_service import (
     BusyInterval,
     CalendarAPIError,
@@ -46,9 +60,15 @@ from app.services.pdf_service import (
     PDFTooLargeError,
     PDFValidationError,
 )
+from app.services.priority_service import PriorityService, PriorityServiceError
 
 __all__ = [
+    "ADMIN_ROLE",
     "AgentExecutionError",
+    "AuthConfigError",
+    "AuthError",
+    "AuthResult",
+    "AuthService",
     "BusyInterval",
     "CalendarAPIError",
     "CalendarApprovalRequiredError",
@@ -74,14 +94,23 @@ __all__ = [
     "GoogleOAuthService",
     "GoogleOAuthStateError",
     "GoogleOAuthTokenError",
+    "InactiveUserError",
+    "InvalidGoogleTokenError",
+    "InvalidSessionError",
     "PDFExtractionError",
     "PDFExtractionResult",
     "PDFProcessingError",
     "PDFService",
     "PDFTooLargeError",
     "PDFValidationError",
+    "PriorityService",
+    "PriorityServiceError",
     "ProposalBatchResult",
     "RecruitmentAgentOrchestrator",
+    "SessionBundle",
     "ToolRegistry",
+    "USER_ROLE",
     "UnschedulableTask",
+    "VerifiedGoogleIdentity",
+    "hash_session_token",
 ]

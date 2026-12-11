@@ -1,13 +1,105 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import AppLayout from './components/AppLayout';
+import { ProtectedRoute, PublicOnlyRoute } from './components/ProtectedRoute';
+import { AuthProvider } from './context/AuthContext';
+import AdminDashboardPage from './pages/AdminDashboardPage';
 import AgentActivityPage from './pages/AgentActivityPage';
 import CalendarPage from './pages/CalendarPage';
 import DashboardPage from './pages/DashboardPage';
+import LoginPage from './pages/LoginPage';
 import PreparationTasksPage from './pages/PreparationTasksPage';
 import RecruitmentPage from './pages/RecruitmentPage';
 import StudentProfilePage from './pages/StudentProfilePage';
 import { fetchApiHealth } from './services/api';
+
+export function AppRoutes({ healthState, onRefreshHealth }) {
+  return (
+    <Routes>
+      <Route
+        path="/login"
+        element={
+          <PublicOnlyRoute>
+            <LoginPage />
+          </PublicOnlyRoute>
+        }
+      />
+
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute allowedRoles={['ADMIN']}>
+            <AppLayout healthState={healthState} onRefreshHealth={onRefreshHealth}>
+              <AdminDashboardPage />
+            </AppLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/"
+        element={
+          <ProtectedRoute>
+            <AppLayout healthState={healthState} onRefreshHealth={onRefreshHealth}>
+              <DashboardPage healthState={healthState} />
+            </AppLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/profile"
+        element={
+          <ProtectedRoute>
+            <AppLayout healthState={healthState} onRefreshHealth={onRefreshHealth}>
+              <StudentProfilePage />
+            </AppLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/opportunities"
+        element={
+          <ProtectedRoute>
+            <AppLayout healthState={healthState} onRefreshHealth={onRefreshHealth}>
+              <RecruitmentPage />
+            </AppLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/preparation"
+        element={
+          <ProtectedRoute>
+            <AppLayout healthState={healthState} onRefreshHealth={onRefreshHealth}>
+              <PreparationTasksPage />
+            </AppLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/calendar"
+        element={
+          <ProtectedRoute>
+            <AppLayout healthState={healthState} onRefreshHealth={onRefreshHealth}>
+              <CalendarPage />
+            </AppLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/agent-activity"
+        element={
+          <ProtectedRoute>
+            <AppLayout healthState={healthState} onRefreshHealth={onRefreshHealth}>
+              <AgentActivityPage healthState={healthState} />
+            </AppLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
 
 export default function App() {
   const [healthState, setHealthState] = useState({
@@ -46,16 +138,9 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      <AppLayout healthState={healthState} onRefreshHealth={() => checkHealth()}>
-        <Routes>
-          <Route path="/" element={<DashboardPage healthState={healthState} />} />
-          <Route path="/profile" element={<StudentProfilePage />} />
-          <Route path="/opportunities" element={<RecruitmentPage />} />
-          <Route path="/preparation" element={<PreparationTasksPage />} />
-          <Route path="/calendar" element={<CalendarPage />} />
-          <Route path="/agent-activity" element={<AgentActivityPage healthState={healthState} />} />
-        </Routes>
-      </AppLayout>
+      <AuthProvider>
+        <AppRoutes healthState={healthState} onRefreshHealth={() => checkHealth()} />
+      </AuthProvider>
     </BrowserRouter>
   );
 }

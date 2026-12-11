@@ -225,6 +225,7 @@ class RecruitmentAgentOrchestrator:
             return existing
 
         approval = Approval(
+            student_id=student.id,
             action_type="application_submission_approval",
             action_description=description,
             status="pending",
@@ -296,6 +297,7 @@ class RecruitmentAgentOrchestrator:
         if existing_tasks:
             approval = self.tools.invoke("create_approval_request", db, student, recruitment)
             execution = AgentExecution(
+                student_id=student.id,
                 task_name=self.TASK_NAME,
                 status="completed",
                 input_summary=input_summary,
@@ -325,6 +327,7 @@ class RecruitmentAgentOrchestrator:
 
         if not eligibility.is_eligible:
             execution = AgentExecution(
+                student_id=student.id,
                 task_name=self.TASK_NAME,
                 status="completed",
                 input_summary=input_summary,
@@ -359,6 +362,7 @@ class RecruitmentAgentOrchestrator:
             )
         except GeminiServiceError as exc:
             execution = AgentExecution(
+                student_id=student.id,
                 task_name=self.TASK_NAME,
                 status="failed",
                 input_summary=input_summary,
@@ -375,6 +379,7 @@ class RecruitmentAgentOrchestrator:
         except ValidationError as exc:
             error_msg = f"Generated preparation plan failed validation: {exc.errors()}"
             execution = AgentExecution(
+                student_id=student.id,
                 task_name=self.TASK_NAME,
                 status="failed",
                 input_summary=input_summary,
@@ -397,6 +402,7 @@ class RecruitmentAgentOrchestrator:
         )
 
         execution = AgentExecution(
+            student_id=student.id,
             task_name=self.TASK_NAME,
             status="completed",
             input_summary=input_summary,

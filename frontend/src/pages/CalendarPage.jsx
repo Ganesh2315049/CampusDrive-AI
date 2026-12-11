@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import EmptyState from '../components/EmptyState';
 import PageHeader from '../components/PageHeader';
+import { useAuth } from '../context/AuthContext';
 import {
   approveCalendarProposal,
   disconnectCalendar,
@@ -77,6 +78,10 @@ function defaultDateRange() {
 }
 
 export default function CalendarPage() {
+  const auth = useAuth();
+  const isAuthManaged = auth !== undefined;
+  const linkedStudent = auth?.user?.student || null;
+
   const [searchParams, setSearchParams] = useSearchParams();
   const initialRange = defaultDateRange();
 
@@ -143,6 +148,21 @@ export default function CalendarPage() {
     setLoading(true);
     setError(null);
     try {
+      if (isAuthManaged) {
+        if (!linkedStudent) {
+          setStudents([]);
+          setSelectedStudentId('');
+          setCalendarStatus(null);
+          setProposals([]);
+          return;
+        }
+        setStudents([linkedStudent]);
+        setSelectedStudentId(String(linkedStudent.id));
+        setTimezoneValue(linkedStudent.timezone || 'UTC');
+        await loadStudentCalendarData(linkedStudent.id, signal);
+        return;
+      }
+
       const studentList = await fetchStudents(signal);
       setStudents(studentList);
       if (studentList.length > 0) {
@@ -157,7 +177,7 @@ export default function CalendarPage() {
     } finally {
       setLoading(false);
     }
-  }, [loadStudentCalendarData]);
+  }, [isAuthManaged, linkedStudent, loadStudentCalendarData]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -416,18 +436,24 @@ export default function CalendarPage() {
 
               <div className="mt-4">
                 <label className="block text-xs font-medium text-slate-700">Student</label>
-                <select
-                  aria-label="Select student"
-                  value={selectedStudentId}
-                  onChange={(e) => handleStudentChange(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-                >
-                  {students.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} ({s.timezone || 'UTC'})
-                    </option>
-                  ))}
-                </select>
+                {isAuthManaged ? (
+                  <p className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                    {linkedStudent?.name} ({linkedStudent?.timezone || 'UTC'})
+                  </p>
+                ) : (
+                  <select
+                    aria-label="Select student"
+                    value={selectedStudentId}
+                    onChange={(e) => handleStudentChange(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+                  >
+                    {students.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({s.timezone || 'UTC'})
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
 
               <div className="mt-4 rounded-lg bg-slate-50 p-3 text-xs text-slate-600">

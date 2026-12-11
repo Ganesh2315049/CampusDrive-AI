@@ -9,8 +9,9 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.security import get_current_user, require_admin, verify_csrf
 from app.database.session import get_db
-from app.models.models import Recruitment
+from app.models.models import Recruitment, User, UserSession
 from app.schemas.entities import (
     RecruitmentDetailRead,
     RecruitmentExtractedData,
@@ -40,6 +41,8 @@ def get_gemini_service() -> GeminiService:
 )
 async def upload_recruitment_pdf(
     file: UploadFile = File(...),
+    _: tuple[User, UserSession] = Depends(verify_csrf),
+    __: User = Depends(require_admin),
     db: Session = Depends(get_db),
     pdf_service: PDFService = Depends(get_pdf_service),
     gemini_service: GeminiService = Depends(get_gemini_service),
@@ -126,7 +129,10 @@ async def upload_recruitment_pdf(
     response_model=list[RecruitmentRead],
     summary="List all saved recruitment opportunities",
 )
-def list_recruitments(db: Session = Depends(get_db)) -> list[Recruitment]:
+def list_recruitments(
+    _: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[Recruitment]:
     """Return all saved recruitment opportunities ordered by newest first."""
     stmt = select(Recruitment).order_by(Recruitment.created_at.desc(), Recruitment.id.desc())
     return list(db.execute(stmt).scalars().all())
@@ -139,6 +145,7 @@ def list_recruitments(db: Session = Depends(get_db)) -> list[Recruitment]:
 )
 def get_recruitment(
     recruitment_id: int,
+    _: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Recruitment:
     """Return a single recruitment opportunity by ID."""
