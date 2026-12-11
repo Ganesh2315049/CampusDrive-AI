@@ -82,6 +82,7 @@ class StudentRead(BaseModel):
     batch: str
     cgpa: float
     skills: str
+    timezone: str = "UTC"
 
 
 class RecruitmentExtractedData(BaseModel):
@@ -203,6 +204,7 @@ class PreparationTaskRead(BaseModel):
     description: str
     due_date: datetime | None
     status: str
+    google_event_id: str | None = None
 
 
 class AgentExecutionRead(BaseModel):

@@ -4,6 +4,17 @@ import EmptyState from '../components/EmptyState';
 import PageHeader from '../components/PageHeader';
 import { createStudent, fetchStudents, updateStudent } from '../services/api';
 
+const COMMON_TIMEZONES = [
+  'UTC',
+  'Asia/Kolkata',
+  'America/New_York',
+  'America/Chicago',
+  'America/Los_Angeles',
+  'Europe/London',
+  'Europe/Berlin',
+  'Asia/Singapore',
+];
+
 const INITIAL_FORM = {
   name: '',
   email: '',
@@ -11,6 +22,7 @@ const INITIAL_FORM = {
   batch: '',
   cgpa: '',
   skills: '',
+  timezone: 'UTC',
 };
 
 export default function StudentProfilePage() {
@@ -50,6 +62,7 @@ export default function StudentProfilePage() {
       batch: student.batch,
       cgpa: String(student.cgpa),
       skills: student.skills || '',
+      timezone: student.timezone || 'UTC',
     });
     setError(null);
     setSuccess(null);
@@ -82,6 +95,7 @@ export default function StudentProfilePage() {
         batch: form.batch.trim(),
         cgpa: parsedCgpa,
         skills: form.skills.trim(),
+        timezone: form.timezone.trim() || 'UTC',
       };
 
       if (editingId) {
@@ -221,6 +235,23 @@ export default function StudentProfilePage() {
               />
             </div>
 
+            <div>
+              <label className="block text-xs font-medium text-slate-700">
+                Preferred IANA Timezone
+              </label>
+              <select
+                value={form.timezone}
+                onChange={(e) => setForm({ ...form, timezone: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+              >
+                {COMMON_TIMEZONES.map((tz) => (
+                  <option key={tz} value={tz}>
+                    {tz}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <button
               type="submit"
               disabled={saving}
@@ -264,7 +295,8 @@ export default function StudentProfilePage() {
                     </p>
                     <p className="mt-1.5 text-xs text-slate-600">
                       Batch <span className="font-medium">{student.batch}</span> · CGPA{' '}
-                      <span className="font-medium">{student.cgpa}</span> · Skills:{' '}
+                      <span className="font-medium">{student.cgpa}</span> · TZ{' '}
+                      <span className="font-medium">{student.timezone || 'UTC'}</span> · Skills:{' '}
                       <span className="font-medium">{student.skills || 'Not specified'}</span>
                     </p>
                   </div>

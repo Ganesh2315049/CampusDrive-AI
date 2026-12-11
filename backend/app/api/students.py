@@ -34,6 +34,7 @@ def create_student(payload: StudentCreate, db: Session = Depends(get_db)) -> Stu
         batch=payload.batch,
         cgpa=payload.cgpa,
         skills=payload.skills,
+        timezone=payload.timezone,
     )
     db.add(student)
     try:

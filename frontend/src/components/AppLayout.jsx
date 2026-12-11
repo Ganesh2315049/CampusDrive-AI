@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom';
 import {
   Activity,
   Briefcase,
+  Calendar,
   CheckSquare,
   GraduationCap,
   LayoutDashboard,
@@ -18,6 +19,7 @@ const NAV_ITEMS = [
   { to: '/profile', label: 'Student Profile', icon: User },
   { to: '/opportunities', label: 'Recruitment Opportunities', icon: Briefcase },
   { to: '/preparation', label: 'Preparation Tasks', icon: CheckSquare },
+  { to: '/calendar', label: 'Calendar Sync', icon: Calendar },
   { to: '/agent-activity', label: 'Agent Activity', icon: Activity },
 ];
 

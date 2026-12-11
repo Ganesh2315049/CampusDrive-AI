@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import AppLayout from './components/AppLayout';
 import AgentActivityPage from './pages/AgentActivityPage';
+import CalendarPage from './pages/CalendarPage';
 import DashboardPage from './pages/DashboardPage';
 import PreparationTasksPage from './pages/PreparationTasksPage';
 import RecruitmentPage from './pages/RecruitmentPage';
@@ -51,6 +52,7 @@ export default function App() {
           <Route path="/profile" element={<StudentProfilePage />} />
           <Route path="/opportunities" element={<RecruitmentPage />} />
           <Route path="/preparation" element={<PreparationTasksPage />} />
+          <Route path="/calendar" element={<CalendarPage />} />
           <Route path="/agent-activity" element={<AgentActivityPage healthState={healthState} />} />
         </Routes>
       </AppLayout>

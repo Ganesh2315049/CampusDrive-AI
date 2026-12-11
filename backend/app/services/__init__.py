@@ -5,6 +5,18 @@ from app.services.agent_service import (
     RecruitmentAgentOrchestrator,
     ToolRegistry,
 )
+from app.services.calendar_service import (
+    BusyInterval,
+    CalendarAPIError,
+    CalendarApprovalRequiredError,
+    CalendarService,
+    CalendarServiceError,
+    CalendarTimeoutError,
+    CalendarValidationError,
+    EventCreationResult,
+    ProposalBatchResult,
+    UnschedulableTask,
+)
 from app.services.eligibility_service import EligibilityService
 from app.services.gemini_service import (
     GeminiAPIError,
@@ -15,6 +27,16 @@ from app.services.gemini_service import (
     GeminiService,
     GeminiServiceError,
     GeminiTimeoutError,
+)
+from app.services.google_oauth_service import (
+    GOOGLE_CALENDAR_SCOPES,
+    GoogleConnectionStatus,
+    GoogleOAuthConfigError,
+    GoogleOAuthError,
+    GoogleOAuthNotConnectedError,
+    GoogleOAuthService,
+    GoogleOAuthStateError,
+    GoogleOAuthTokenError,
 )
 from app.services.pdf_service import (
     PDFExtractionError,
@@ -27,7 +49,16 @@ from app.services.pdf_service import (
 
 __all__ = [
     "AgentExecutionError",
+    "BusyInterval",
+    "CalendarAPIError",
+    "CalendarApprovalRequiredError",
+    "CalendarService",
+    "CalendarServiceError",
+    "CalendarTimeoutError",
+    "CalendarValidationError",
     "EligibilityService",
+    "EventCreationResult",
+    "GOOGLE_CALENDAR_SCOPES",
     "GeminiAPIError",
     "GeminiConfigError",
     "GeminiConfigStatus",
@@ -36,12 +67,21 @@ __all__ = [
     "GeminiService",
     "GeminiServiceError",
     "GeminiTimeoutError",
+    "GoogleConnectionStatus",
+    "GoogleOAuthConfigError",
+    "GoogleOAuthError",
+    "GoogleOAuthNotConnectedError",
+    "GoogleOAuthService",
+    "GoogleOAuthStateError",
+    "GoogleOAuthTokenError",
     "PDFExtractionError",
     "PDFExtractionResult",
     "PDFProcessingError",
     "PDFService",
     "PDFTooLargeError",
     "PDFValidationError",
+    "ProposalBatchResult",
     "RecruitmentAgentOrchestrator",
     "ToolRegistry",
+    "UnschedulableTask",
 ]

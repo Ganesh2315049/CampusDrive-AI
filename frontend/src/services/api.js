@@ -143,4 +143,71 @@ export function fetchDashboardSummary(signal) {
   );
 }
 
+export function fetchCalendarStatus(studentId, signal) {
+  return requestJson(
+    `/api/calendar/status?student_id=${encodeURIComponent(studentId)}`,
+    { method: 'GET', signal },
+    'Failed to load Google Calendar connection status'
+  );
+}
+
+export function fetchCalendarAuthUrl(studentId) {
+  return requestJson(
+    `/api/calendar/auth/url?student_id=${encodeURIComponent(studentId)}`,
+    { method: 'GET' },
+    'Failed to generate Google authorization URL'
+  );
+}
+
+export function disconnectCalendar(studentId) {
+  return requestJson(
+    `/api/calendar/auth/disconnect?student_id=${encodeURIComponent(studentId)}`,
+    { method: 'POST' },
+    'Failed to disconnect Google Calendar'
+  );
+}
+
+export function fetchCalendarAvailability(studentId, timeMin, timeMax, signal) {
+  const params = new URLSearchParams({ student_id: String(studentId) });
+  if (timeMin) params.set('time_min', timeMin);
+  if (timeMax) params.set('time_max', timeMax);
+  return requestJson(
+    `/api/calendar/availability?${params.toString()}`,
+    { method: 'GET', signal },
+    'Failed to fetch Google Calendar availability'
+  );
+}
+
+export function proposeCalendarSchedule(payload) {
+  return requestJson(
+    '/api/calendar/propose',
+    { method: 'POST', body: JSON.stringify(payload) },
+    'Failed to generate calendar schedule proposals'
+  );
+}
+
+export function fetchCalendarProposals(studentId, signal) {
+  return requestJson(
+    `/api/calendar/proposals?student_id=${encodeURIComponent(studentId)}`,
+    { method: 'GET', signal },
+    'Failed to load calendar event proposals'
+  );
+}
+
+export function approveCalendarProposal(proposalId, studentId) {
+  return requestJson(
+    `/api/calendar/proposals/${proposalId}/approve`,
+    { method: 'POST', body: JSON.stringify({ student_id: Number(studentId) }) },
+    'Failed to approve calendar proposal'
+  );
+}
+
+export function rejectCalendarProposal(proposalId, studentId) {
+  return requestJson(
+    `/api/calendar/proposals/${proposalId}/reject`,
+    { method: 'POST', body: JSON.stringify({ student_id: Number(studentId) }) },
+    'Failed to reject calendar proposal'
+  );
+}
+
 export { API_BASE_URL };

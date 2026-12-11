@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Activity,
   Briefcase,
+  Calendar,
   CalendarClock,
   CheckCircle2,
   ClipboardList,
@@ -10,7 +12,12 @@ import {
 import EmptyState from '../components/EmptyState';
 import PageHeader from '../components/PageHeader';
 import StatCard from '../components/StatCard';
-import { fetchDashboardSummary } from '../services/api';
+import {
+  fetchCalendarProposals,
+  fetchCalendarStatus,
+  fetchDashboardSummary,
+  fetchStudents,
+} from '../services/api';
 
 function formatDate(value) {
   if (!value) return 'Not specified';
@@ -30,6 +37,15 @@ export default function DashboardPage({ healthState }) {
     recent_executions: [],
   });
 
+  const [calendarOverview, setCalendarOverview] = useState({
+    hasStudent: false,
+    connected: false,
+    configured: false,
+    pendingApprovals: 0,
+    scheduledSessions: 0,
+    failedCount: 0,
+  });
+
   useEffect(() => {
     const controller = new AbortController();
     fetchDashboardSummary(controller.signal)
@@ -37,6 +53,28 @@ export default function DashboardPage({ healthState }) {
       .catch(() => {
         // Keep zero defaults when API is unreachable
       });
+
+    fetchStudents(controller.signal)
+      .then(async (students) => {
+        if (!students || students.length === 0) return;
+        const firstId = students[0].id;
+        const [calStatus, proposals] = await Promise.all([
+          fetchCalendarStatus(firstId, controller.signal),
+          fetchCalendarProposals(firstId, controller.signal),
+        ]);
+        setCalendarOverview({
+          hasStudent: true,
+          connected: Boolean(calStatus.connected),
+          configured: Boolean(calStatus.configured),
+          pendingApprovals: proposals.filter((p) => p.status === 'pending_approval').length,
+          scheduledSessions: proposals.filter((p) => p.status === 'created').length,
+          failedCount: proposals.filter((p) => p.status === 'failed').length,
+        });
+      })
+      .catch(() => {
+        // Ignore when backend is unreachable
+      });
+
     return () => controller.abort();
   }, []);
 
@@ -101,6 +139,56 @@ export default function DashboardPage({ healthState }) {
           }
           icon={ClipboardList}
         />
+      </div>
+
+      {/* Google Calendar Integration Summary */}
+      <div className="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <div className="rounded-lg bg-indigo-50 p-2.5 text-indigo-600">
+              <Calendar className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">Google Calendar Sync</h2>
+              <p className="text-xs text-slate-500">
+                {!calendarOverview.hasStudent
+                  ? 'Add a student profile to connect Google Calendar.'
+                  : calendarOverview.connected
+                    ? 'Connected · Ready to propose and schedule study sessions.'
+                    : calendarOverview.configured
+                      ? 'Disconnected · Connect your Google Calendar to schedule tasks.'
+                      : 'Google OAuth not configured on server.'}
+              </p>
+            </div>
+          </div>
+          <Link
+            to="/calendar"
+            className="inline-flex items-center justify-center rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          >
+            Manage Calendar
+          </Link>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-lg bg-slate-50 p-3">
+            <p className="text-xs font-medium text-slate-500">Pending Calendar Approvals</p>
+            <p className="mt-1 text-lg font-semibold text-slate-900">
+              {calendarOverview.pendingApprovals}
+            </p>
+          </div>
+          <div className="rounded-lg bg-slate-50 p-3">
+            <p className="text-xs font-medium text-slate-500">Scheduled Study Sessions</p>
+            <p className="mt-1 text-lg font-semibold text-slate-900">
+              {calendarOverview.scheduledSessions}
+            </p>
+          </div>
+          <div className="rounded-lg bg-slate-50 p-3">
+            <p className="text-xs font-medium text-slate-500">Failed Calendar Proposals</p>
+            <p className="mt-1 text-lg font-semibold text-slate-900">
+              {calendarOverview.failedCount}
+            </p>
+          </div>
+        </div>
       </div>
 
       {/* Upcoming Deadlines & Recent Agent Activity */}

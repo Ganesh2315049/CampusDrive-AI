@@ -1,6 +1,7 @@
 """Pydantic schemas for Milestone 3: students, eligibility, agent workflows, and tasks."""
 
 from typing import Any, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -32,6 +33,7 @@ class StudentCreate(BaseModel):
     batch: str = Field(..., min_length=1, max_length=32)
     cgpa: float = Field(..., ge=0.0, le=10.0)
     skills: str = ""
+    timezone: str = Field(default="UTC", max_length=64)
 
     @field_validator("name", "email", "college", "batch", mode="before")
     @classmethod
@@ -46,6 +48,16 @@ class StudentCreate(BaseModel):
     def clean_skills(cls, value: Any) -> str:
         return _normalize_skills_text(value)
 
+    @field_validator("timezone", mode="before")
+    @classmethod
+    def validate_timezone(cls, value: Any) -> str:
+        tz = str(value or "UTC").strip() or "UTC"
+        try:
+            ZoneInfo(tz)
+        except ZoneInfoNotFoundError as exc:
+            raise ValueError(f"Invalid IANA timezone: '{tz}'") from exc
+        return tz
+
 
 class StudentUpdate(BaseModel):
     """Payload to update an existing student profile."""
@@ -56,6 +68,7 @@ class StudentUpdate(BaseModel):
     batch: str | None = Field(default=None, min_length=1, max_length=32)
     cgpa: float | None = Field(default=None, ge=0.0, le=10.0)
     skills: str | None = None
+    timezone: str | None = Field(default=None, max_length=64)
 
     @field_validator("skills", mode="before")
     @classmethod
@@ -63,6 +76,20 @@ class StudentUpdate(BaseModel):
         if value is None:
             return None
         return _normalize_skills_text(value)
+
+    @field_validator("timezone", mode="before")
+    @classmethod
+    def validate_timezone(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        tz = str(value).strip()
+        if not tz:
+            return None
+        try:
+            ZoneInfo(tz)
+        except ZoneInfoNotFoundError as exc:
+            raise ValueError(f"Invalid IANA timezone: '{tz}'") from exc
+        return tz
 
 
 class EligibilityResult(BaseModel):

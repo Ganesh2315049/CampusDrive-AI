@@ -22,6 +22,13 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
 
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_redirect_uri: str = "http://localhost:8000/api/calendar/auth/callback"
+    token_encryption_key: str = ""
+    oauth_state_secret: str = ""
+    frontend_base_url: str = "http://localhost:5173"
+
     model_config = SettingsConfigDict(
         env_file=str(ENV_FILE) if ENV_FILE.exists() else ".env",
         env_file_encoding="utf-8",
@@ -38,6 +45,25 @@ class Settings(BaseSettings):
         """Return True if a non-placeholder Gemini API key is present."""
         key = self.gemini_api_key.strip()
         return bool(key) and key != "your_gemini_api_key_here"
+
+    @property
+    def google_calendar_configured(self) -> bool:
+        """Return True if all required Google Calendar OAuth and encryption settings are present."""
+        placeholders = {
+            "",
+            "your_google_client_id_here",
+            "your_google_client_secret_here",
+            "your_fernet_token_encryption_key_here",
+            "your_oauth_state_hmac_secret_here",
+        }
+        required_values = (
+            self.google_client_id.strip(),
+            self.google_client_secret.strip(),
+            self.google_redirect_uri.strip(),
+            self.token_encryption_key.strip(),
+            self.oauth_state_secret.strip(),
+        )
+        return all(value not in placeholders for value in required_values)
 
 
 @lru_cache

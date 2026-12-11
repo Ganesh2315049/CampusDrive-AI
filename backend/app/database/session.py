@@ -34,19 +34,37 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
-def init_db() -> None:
+def init_db(target_engine=None) -> None:
     """Create all database tables and apply lightweight SQLite column upgrades."""
     # Import models so SQLAlchemy registers all metadata before create_all.
     from app.models import models  # noqa: F401
 
-    Base.metadata.create_all(bind=engine)
-    _ensure_recruitment_columns()
-    _ensure_preparation_task_columns()
+    active_engine = target_engine or engine
+    Base.metadata.create_all(bind=active_engine)
+    _ensure_student_columns(active_engine)
+    _ensure_recruitment_columns(active_engine)
+    _ensure_preparation_task_columns(active_engine)
 
 
-def _ensure_recruitment_columns() -> None:
+def _ensure_student_columns(target_engine=None) -> None:
+    """Add Milestone 4 columns to existing SQLite students table if missing."""
+    active_engine = target_engine or engine
+    if not str(active_engine.url).startswith("sqlite"):
+        return
+
+    with active_engine.begin() as conn:
+        rows = conn.execute(text("PRAGMA table_info(students)")).fetchall()
+        existing = {row[1] for row in rows}
+        if "timezone" not in existing:
+            conn.execute(
+                text("ALTER TABLE students ADD COLUMN timezone VARCHAR(64) NOT NULL DEFAULT 'UTC'")
+            )
+
+
+def _ensure_recruitment_columns(target_engine=None) -> None:
     """Add Milestone 2 columns to existing SQLite recruitments table if missing."""
-    if not str(engine.url).startswith("sqlite"):
+    active_engine = target_engine or engine
+    if not str(active_engine.url).startswith("sqlite"):
         return
 
     expected_columns = {
@@ -58,7 +76,7 @@ def _ensure_recruitment_columns() -> None:
         "content_hash": "VARCHAR(64)",
     }
 
-    with engine.begin() as conn:
+    with active_engine.begin() as conn:
         rows = conn.execute(text("PRAGMA table_info(recruitments)")).fetchall()
         existing = {row[1] for row in rows}
         for col_name, col_type in expected_columns.items():
@@ -72,13 +90,18 @@ def _ensure_recruitment_columns() -> None:
         )
 
 
-def _ensure_preparation_task_columns() -> None:
-    """Add student_id column to existing SQLite preparation_tasks table if missing."""
-    if not str(engine.url).startswith("sqlite"):
+def _ensure_preparation_task_columns(target_engine=None) -> None:
+    """Add Milestone 3 and 4 columns to existing SQLite preparation_tasks table if missing."""
+    active_engine = target_engine or engine
+    if not str(active_engine.url).startswith("sqlite"):
         return
 
-    with engine.begin() as conn:
+    with active_engine.begin() as conn:
         rows = conn.execute(text("PRAGMA table_info(preparation_tasks)")).fetchall()
         existing = {row[1] for row in rows}
         if "student_id" not in existing:
             conn.execute(text("ALTER TABLE preparation_tasks ADD COLUMN student_id INTEGER"))
+        if "google_event_id" not in existing:
+            conn.execute(
+                text("ALTER TABLE preparation_tasks ADD COLUMN google_event_id VARCHAR(255)")
+            )

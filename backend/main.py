@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 
 from app.api import (
     agent_router,
+    calendar_router,
     dashboard_router,
     health_router,
     recruitments_router,
@@ -57,6 +58,7 @@ def create_app() -> FastAPI:
     application.include_router(tasks_router)
     application.include_router(agent_router)
     application.include_router(dashboard_router)
+    application.include_router(calendar_router)
     return application
 
 
